@@ -10,7 +10,6 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, List, Optional
-from urllib.parse import urlparse
 
 import psutil
 
@@ -21,18 +20,10 @@ from .paths import (
     get_ollama_dir,
     get_ollama_serve_log_path,
     resolve_ollama_command,
+    resolve_ollama_listen_addr,
 )
 
 logger = logging.getLogger('modules.ollama_framework.process')
-
-_DEFAULT_OLLAMA_PORT = 11434
-
-
-def _parse_base_url_host_port(base_url: str) -> tuple[str, int]:
-    parsed = urlparse(base_url or get_ollama_base_url())
-    host = parsed.hostname or '127.0.0.1'
-    port = parsed.port or _DEFAULT_OLLAMA_PORT
-    return host, port
 
 
 def is_tcp_port_in_use(host: str, port: int) -> bool:
@@ -42,14 +33,19 @@ def is_tcp_port_in_use(host: str, port: int) -> bool:
 
 def find_listener_process(port: int, host: str | None = None) -> Optional[psutil.Process]:
     """Возвращает процесс, слушающий TCP-порт, или None."""
-    probe_hosts = {host.lower()} if host else set()
-    probe_hosts.update({'127.0.0.1', 'localhost', '0.0.0.0', '::', '::1'})
+    bind = (host or '').lower()
+    if bind == 'localhost':
+        bind = '127.0.0.1'
+    # Go может открыть dual-stack сокет [::] при OLLAMA_HOST=0.0.0.0.
+    probe_hosts = {bind, '::'}
+    if ':' not in bind:
+        probe_hosts.add('0.0.0.0')
 
     try:
-        for conn in psutil.net_connections(kind='inet'):
+        for conn in psutil.net_connections(kind='tcp'):
             if conn.status != psutil.CONN_LISTEN or not conn.laddr:
                 continue
-            if conn.laddr.port != port:
+            if conn.laddr.port != port or not conn.pid:
                 continue
             laddr_host = (conn.laddr.ip or '').lower()
             if laddr_host not in probe_hosts and host is not None:
@@ -63,101 +59,34 @@ def find_listener_process(port: int, host: str | None = None) -> Optional[psutil
     return None
 
 
-def is_ollama_server_available(timeout: float = 2.0) -> bool:
+def is_ollama_server_available(timeout: float = 2.0, *, base_url: str | None = None) -> bool:
     """Проверяет доступность Ollama по HTTP, не только по процессу в ОС."""
     try:
         import httpx
 
         response = httpx.get(
-            f'{get_ollama_base_url()}/api/tags',
+            f'{base_url or get_ollama_base_url()}/api/tags',
             timeout=timeout,
-            trust_env=ergo_http_trust_env(),
+            trust_env=False if base_url else ergo_http_trust_env(),
         )
-        return response.status_code == 200
+        return response.status_code == 200 and isinstance(response.json().get('models'), list)
     except Exception:
         return False
 
 
-def _process_cmdline_text(proc: psutil.Process) -> str:
-    cmdline = proc.info.get('cmdline') if proc.info else None
-    if not cmdline:
-        try:
-            cmdline = proc.cmdline()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            return ''
-    return ' '.join(str(part) for part in (cmdline or [])).lower()
-
-
-def _process_name(proc: psutil.Process) -> str:
-    name = proc.info.get('name') if proc.info else None
-    if not name:
-        try:
-            name = proc.name()
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            return ''
-    return str(name).lower()
-
-
-def _process_listens_on_port(proc: psutil.Process, port: int) -> bool:
+def is_ollama_serve(process: psutil.Process) -> bool:
+    """Проверять только владельца сокета, без совпадений по тексту чужих команд."""
     try:
-        connections_fn = getattr(proc, 'net_connections', proc.connections)
-        for conn in connections_fn(kind='inet'):
-            if conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == port:
-                return True
+        return process.name().lower() in {'ollama', 'ollama.exe'} and 'serve' in process.cmdline()[1:]
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return False
-    return False
-
-
-def _looks_like_ollama_serve(proc: psutil.Process, *, port: int = _DEFAULT_OLLAMA_PORT) -> bool:
-    name = _process_name(proc)
-    cmdline_text = _process_cmdline_text(proc)
-    if 'ollama' not in name and 'ollama' not in cmdline_text:
-        return False
-    if 'serve' in cmdline_text:
-        return True
-    return _process_listens_on_port(proc, port)
 
 
 def find_ollama(include_wrapper: bool = False) -> Optional[psutil.Process]:
-    """
-    Ищет запущенный процесс Ollama.
-
-    Args:
-        include_wrapper: учитывать обёртку ``start_ollama`` (для stop)
-
-    Returns:
-        Объект процесса или None
-    """
-    wrapper_candidate: Optional[psutil.Process] = None
-
-    base_url = get_ollama_base_url()
-    _, default_port = _parse_base_url_host_port(base_url)
-
-    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-        try:
-            cmdline_text = _process_cmdline_text(proc)
-
-            if _looks_like_ollama_serve(proc, port=default_port):
-                logger.debug('Найден процесс Ollama: PID=%s', proc.pid)
-                return proc
-
-            if include_wrapper and 'start_ollama' in cmdline_text:
-                wrapper_candidate = proc
-                logger.debug(
-                    'Найден процесс Ollama (обёртка): PID=%s, CMDLINE=%s',
-                    proc.pid,
-                    cmdline_text,
-                )
-        except (psutil.NoSuchProcess, psutil.AccessDenied) as exc:
-            logger.error('Ошибка при поиске процесса: %s', exc)
-            continue
-
-    if wrapper_candidate is not None:
-        return wrapper_candidate
-
-    logger.debug('Процесс Ollama не найден')
-    return None
+    """Поиск по адресу службы. Флаг совместимости не даёт останавливать чужие обёртки."""
+    host, port = resolve_ollama_listen_addr()
+    listener = find_listener_process(port, host=host)
+    return listener if listener and is_ollama_serve(listener) else None
 
 
 def terminate_ollama_process(

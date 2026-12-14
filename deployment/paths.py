@@ -160,10 +160,12 @@ def resolve_ollama_listen_addr(
         base_port = port_override
     if _is_loopback_host(base_host):
         return _normalize_bind_host(base_host), base_port
-    return DEFAULT_OLLAMA_HOST, DEFAULT_OLLAMA_PORT
+    return DEFAULT_OLLAMA_HOST, port_override if port_override is not None else DEFAULT_OLLAMA_PORT
 
 
 def format_ollama_host(host: str, port: int) -> str:
+    if ':' in host and not host.startswith('['):
+        return f'[{host}]:{port}'
     return f'{host}:{port}'
 
 

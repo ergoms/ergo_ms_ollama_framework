@@ -78,6 +78,7 @@ class HttpxOllamaClient(BaseLLMClient):
         keep_alive: str,
         device_config: Optional[Dict[str, Any]] = None,
         local_only: bool = False,
+        read_timeout: Optional[float] = None,
     ) -> None:
         super().__init__(model=model)
         if local_only:
@@ -104,7 +105,9 @@ class HttpxOllamaClient(BaseLLMClient):
             connect=min(10.0, request_timeout),
             write=request_timeout,
             # 4096 токенов при ~11 ток/с не укладываются в 360 с: ответ обрывался и слот оставался занят.
-            read=request_timeout if local_only else max(stream_timeout, request_timeout * 2, 900.0),
+            read=read_timeout if read_timeout is not None else (
+                request_timeout if local_only else max(stream_timeout, request_timeout * 2, 900.0)
+            ),
         )
         from src.core.utils.http_proxy import http_trust_env
 

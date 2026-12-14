@@ -362,7 +362,7 @@ def print_status() -> int:
     if process:
         print(format_console('ok', f'Процесс Ollama: PID {process.pid}'))
     else:
-        print(format_console('warning', 'Процесс Ollama не найден'))
+        print(format_console('warning', 'PID службы Ollama не определён. Проверьте адрес и права доступа к процессу.'))
 
     base_url = get_ollama_base_url()
     if is_ollama_server_available():

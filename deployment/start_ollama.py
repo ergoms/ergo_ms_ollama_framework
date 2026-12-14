@@ -38,10 +38,9 @@ from modules.ollama_framework.deployment.paths import (  # noqa: E402
 )
 from modules.ollama_framework.deployment.process import (  # noqa: E402
     find_listener_process,
-    find_ollama,
     foreground_child_lifecycle,
     is_ollama_server_available,
-    is_tcp_port_in_use,
+    is_ollama_serve,
     popen_foreground_child,
     terminate_ollama_process,
 )
@@ -231,46 +230,22 @@ def _wait_existing_process(process) -> int:
 def _prepare_startup(host: Optional[str], port: Optional[str]) -> Optional[int]:
     listen_host, listen_port = _resolve_listen_target(host, port)
 
-    existing = find_ollama()
-    if existing is not None:
-        return _wait_existing_process(existing)
-
-    if is_ollama_server_available():
-        # API отвечает, но PID не нашли — не выходим с 0 (сломает systemd Type=simple)
-        print(
-            format_console(
-                'error',
-                'Ollama API уже отвечает на порту, но процесс не идентифицирован. '
-                'Остановите вручную: ergoms ollama_framework:stop-ollama',
-            )
-        )
+    listener = find_listener_process(listen_port, host=listen_host)
+    probe_host = {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(listen_host, listen_host)
+    url = f'http://{format_ollama_host(probe_host, listen_port)}'
+    available = is_ollama_server_available(base_url=url)
+    if listener is None:
+        if not available:
+            return None
+        print(format_console('error', f'Ollama отвечает на {url}, но PID владельца сокета неизвестен.'))
         return 1
 
-    if not is_tcp_port_in_use(listen_host, listen_port):
-        return None
+    if is_ollama_serve(listener):
+        if available:
+            return _wait_existing_process(listener)
+        print(format_console('error', f'Ollama (PID: {listener.pid}) не отвечает на {url}.'))
+        return 1
 
-    orphan = find_ollama(include_wrapper=True)
-    if orphan is not None:
-        print(
-            format_console(
-                'warning',
-                f'Порт {listen_port} занят процессом Ollama (PID: {orphan.pid}), останавливаем...',
-            )
-        )
-        terminate_ollama_process(orphan)
-        time.sleep(0.5)
-        if is_ollama_server_available() or is_tcp_port_in_use(listen_host, listen_port):
-            print(
-                format_console(
-                    'error',
-                    f'Порт {listen_port} всё ещё занят. '
-                    'Остановите процесс вручную: ergoms ollama_framework:stop-ollama',
-                )
-            )
-            return 1
-        return None
-
-    listener = find_listener_process(listen_port, host=listen_host)
     listener_name = ''
     if listener is not None:
         try:

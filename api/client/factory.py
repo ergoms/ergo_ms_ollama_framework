@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 from typing import Any, Dict, Optional, Tuple
 
@@ -29,6 +30,7 @@ def _client_cache_key(
     keep_alive: str,
     device_config: Optional[Dict[str, Any]],
     local_only: bool = False,
+    read_timeout: Optional[float] = None,
 ) -> tuple:
     return (
         base_url.rstrip('/'),
@@ -40,6 +42,7 @@ def _client_cache_key(
         keep_alive,
         _device_config_cache_key(device_config),
         local_only,
+        read_timeout,
     )
 
 
@@ -61,6 +64,11 @@ def build_llm_client(
     local_only = provider_config.get('local_only', False)
     if not isinstance(local_only, bool):
         raise LLMClientError('local_only должен быть логическим значением')
+    read_timeout = provider_config.get('read_timeout')
+    if read_timeout is not None and (
+        type(read_timeout) not in (int, float) or not math.isfinite(read_timeout) or read_timeout <= 0
+    ):
+        raise LLMClientError('read_timeout должен быть положительным числом секунд')
 
     normalized_provider = (provider or 'ollama').lower()
     if normalized_provider == 'llama_cpp':
@@ -81,6 +89,7 @@ def build_llm_client(
             keep_alive=keep_alive,
             device_config=device_config,
             local_only=local_only,
+            read_timeout=read_timeout,
         )
         with _CLIENT_CACHE_LOCK:
             cached = _CLIENT_CACHE.get(cache_key)
@@ -96,6 +105,7 @@ def build_llm_client(
                 keep_alive=keep_alive,
                 device_config=device_config,
                 local_only=local_only,
+                read_timeout=read_timeout,
             )
             _CLIENT_CACHE[cache_key] = client
             return client
