@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -84,7 +85,7 @@ class OllamaOps:
             if not models_list:
                 self.stdout.write('Модели не найдены.')
                 self.stdout.write(
-                    'Для скачивания: ergoms ollama_framework:ollama --pull <model_name>'
+                    'Укажите нужную модель для следующего обновления системы'
                 )
                 return
             self.stdout.write(f'Найдено моделей: {len(models_list)}')
@@ -122,6 +123,9 @@ class OllamaOps:
             return False
 
     def pull_model(self, model_name: str) -> bool:
+        if os.environ.get('ERGO_TOOLS_PHASE') not in ('setup', 'update'):
+            self.stdout.write('Изменение моделей доступно при подготовке выпуска')
+            return False
         try:
             client = self.get_ollama_client()
         except ImportError:
@@ -174,6 +178,9 @@ class OllamaOps:
             self.stdout.write(f'Ошибка при тестировании: {exc}')
 
     def train_model(self, base_model: str, data_file_path: str) -> None:
+        if os.environ.get('ERGO_TOOLS_PHASE') != 'update':
+            self.stdout.write('Изменение моделей доступно при подготовке выпуска')
+            return None
         try:
             client = self.get_ollama_client()
             available = self._sdk_model_names(client)

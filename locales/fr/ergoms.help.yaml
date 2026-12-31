@@ -4,9 +4,9 @@ title: Framework Ollama
 summary: Serveur LLM Ollama local et service ergo-ollama
 commands:
   ollama:
-    summary: Gestionnaire de modèles (list/pull/remove/chat ; sans Django)
+    summary: Liste des modèles, tests et discussion
   pull-setup-models:
-    summary: Télécharger les modèles depuis modules/*/ollama_models.yaml (setup-full)
+    summary: Installer les modèles déclarés pendant l’installation ou la mise à jour du système
   ollama-status:
     summary: Vérifier le processus et l'API Ollama (sans Django)
   start-ollama:
@@ -16,9 +16,9 @@ commands:
   logs-ollama:
     summary: File des journaux Ollama (fichier logs/ ou journalctl)
   install-ollama:
-    summary: Installer Ollama (alias de ergoms package-install ollama)
+    summary: Installer Ollama pendant l’installation ou la mise à jour du système
   uninstall-ollama:
-    summary: Supprimer Ollama (alias de package-uninstall ; modèles — avec --purge-extra)
+    summary: Supprimer un paquet inutilisé et conserver les modèles partagés
   install-ollama-service:
     summary: Installer le service ergo-ollama
   uninstall-ollama-service:

@@ -4,9 +4,9 @@ title: Фреймворк Ollama
 summary: Локальный LLM-сервер Ollama и служба ergo-ollama
 commands:
   ollama:
-    summary: Менеджер моделей (list/pull/remove/chat; без Django)
+    summary: Список моделей, проверка и чат
   pull-setup-models:
-    summary: Скачать обязательные модели runtime_requirements/ollama_models; --include-optional включает остальные
+    summary: Загрузка моделей доступна только при установке или обновлении
   ollama-status:
     summary: Проверить процесс и API Ollama (без Django)
   start-ollama:
@@ -16,9 +16,9 @@ commands:
   logs-ollama:
     summary: Хвост логов Ollama (файл logs/ или journalctl)
   install-ollama:
-    summary: Установить Ollama (алиас ergoms package-install ollama)
+    summary: Совместимый вызов установки Ollama только при подготовке выпуска
   uninstall-ollama:
-    summary: Удалить Ollama (алиас package-uninstall; модели — с --purge-extra)
+    summary: Запросить удаление неиспользуемого пакета без общих весов
   install-ollama-service:
     summary: Установить службу ergo-ollama
   uninstall-ollama-service:

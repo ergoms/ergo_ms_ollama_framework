@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 from pathlib import Path
 
@@ -32,40 +31,9 @@ def ollama_models_dir(root: Path) -> Path:
 
 
 def uninstall_ollama(root: Path, *, remove_models: bool = False) -> int:
-    configure_stdio_utf8()
-    target = ollama_dir(root)
-    models = ollama_models_dir(root)
-    legacy_models = packages_dir(root) / 'models'
+    from packages.installer import uninstall_package
 
-    try:
-        if target.exists():
-            print(f'Удаление Ollama из {target}...')
-            shutil.rmtree(target)
-            print(format_console('ok', 'Ollama удалён'))
-        else:
-            print(format_console(
-                'warning',
-                'Ollama не найден в virtual_env/packages/ollama',
-            ))
-
-        if remove_models and models.exists():
-            print(f'Удаление моделей из {models}...')
-            model_count = len(list(models.iterdir()))
-            shutil.rmtree(models)
-            models.mkdir(parents=True, exist_ok=True)
-            print(format_console('ok', f'Удалено элементов: {model_count}'))
-        elif remove_models:
-            print(format_console('warning', 'Каталог ollama_models не найден'))
-
-        if remove_models and legacy_models.exists():
-            print(f'Удаление устаревшего каталога {legacy_models}...')
-            shutil.rmtree(legacy_models, ignore_errors=True)
-    except Exception as exc:
-        print(format_console('error', f'Ошибка при удалении Ollama: {exc}'), file=sys.stderr)
-        return 1
-
-    print(format_console('ok', 'Удаление завершено'))
-    return 0
+    return uninstall_package(root, 'ollama', purge_extra=remove_models)
 
 
 def build_parser() -> argparse.ArgumentParser:

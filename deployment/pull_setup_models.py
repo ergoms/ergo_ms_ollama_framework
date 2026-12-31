@@ -92,6 +92,8 @@ def pull_models(root: Path, models, *, force: bool = False) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from runtime_requirements.phase import require_installation
+    require_installation()
     configure_stdio_utf8()
     parser = argparse.ArgumentParser(
         prog='ergoms ollama_framework:pull-setup-models',

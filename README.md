@@ -14,20 +14,19 @@ Ollama устанавливается общим реестром ядра; пр
 
 ## Быстрый старт
 
-Ops-команды (install/start/stop/status/pull) — скрипты в `deployment/`, **без Django**.
+Команды управления процессом (start/stop/status) — скрипты в `deployment/`, **без Django**.
 
 ```bash
-ergoms ollama_framework:install-ollama
-ergoms ollama_framework:pull-setup-models
+ergoms runtime-check
+ergoms runtime-models
 ergoms ollama_framework:start-ollama
 ergoms ollama_framework:ollama-status
 ergoms ollama_framework:logs-ollama
-ergoms ollama_framework:ollama --pull ministral-3:8b
 ```
 
 При перезапуске `start-ollama` проверяет процесс и `/api/tags` по адресу прослушивания. Отдельная Ollama на другом порту продолжает работать. При конфликте с другой программой запуск завершается с ошибкой. Для просмотра PID могут понадобиться права владельца службы.
 
-`pull-setup-models` (и setup-full) скачивает только обязательные модели; `--include-optional` явно включает остальные. Готовые локальные модели проверяются без запуска сервера. Для отсутствующих весов Ollama при необходимости поднимается в фоне. Serve (фон, `start-ollama` и служба `ergo-ollama`) пишет в один файл `logs/ollama-serve.log` (`ERGO_LOG_FILE_OLLAMA`, ротация `ergoms rotate-logs`). По окончании `setup-full` процесс останавливается через `host_lifecycle.yaml` (`stop-ollama`).
+Ядро готовит обязательные модели при установке и обновлении системы. Дополнительные модели выбираются через `ERGO_OPTIONAL_MODELS`. Обновление публикует проверенные результаты обучения с отдельным тегом. Чат и MCP не устанавливают модели.
 
 Общий индекс подключает модуль через [`model_providers.yaml`](model_providers.yaml): адаптер использует прежние loader/OllamaOps и не переносит инференс в ядро. `ergoms runtime-model-resolve --provider ollama --model embeddinggemma --json` возвращает проверенный локальный manifest и точное runtime-имя. Проверяются manifest, наличие/размеры blobs; полная SHA256-проверка — `deployment.model_store.inspect_model(..., verify_hashes=True)`. Установки одной модели сериализуются; готовые веса повторно не скачиваются. SDK обращается к настроенному `OLLAMA_BASE_URL` с действующей политикой `ERGO_HTTP_TRUST_ENV`.
 

@@ -25,10 +25,4 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        code = install_ollama(
-            PROJECT_ROOT,
-            force=options.get('force', False),
-            refresh=options.get('refresh', False),
-        )
-        if code != 0:
-            raise CommandError('Установка Ollama завершилась с ошибкой')
+        raise CommandError('Установка Ollama выполняется при установке или обновлении системы.')

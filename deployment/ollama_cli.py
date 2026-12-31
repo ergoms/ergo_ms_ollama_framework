@@ -109,6 +109,9 @@ def _run_interactive(ops: OllamaOps, model_name: str, options) -> None:
 def main(argv: list[str] | None = None) -> int:
     configure_stdio_utf8()
     args = build_parser().parse_args(argv)
+    if args.pull or args.train:
+        print(format_console('error', 'Подготовка моделей выполняется при обновлении системы'))
+        return 1
     ops = OllamaOps()
     model_name = args.model or get_default_model()
 

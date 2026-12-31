@@ -25,12 +25,12 @@
 - Внутри модуля — `create_client` / runtime / transport
 - Транспорт потребителя — `OLLAMA_FRAMEWORK_TRANSPORT=local|http`
 - REST: status/models — право `ollama_framework_view`; generate/chat/embed — `ollama_framework_llm`
-- Модели setup-full — `runtime_requirements.yaml` версии 1 и совместимый hook `ollama_models.yaml`; одинаковые объявления объединяются, противоречащие завершаются ошибкой. Общий установщик бинарника — `core/deployment/packages/installers/ollama.py`, прежний `deployment/install_ollama.py` остаётся адаптером. Loader в `deployment/ollama_models_loader.py`, pull — `ergoms ollama_framework:pull-setup-models` (фоновый и foreground serve пишут в `logs/ollama-serve.log` через `log_env` / `ERGO_LOG_FILE_OLLAMA`, не `stderr=PIPE`); в конце `setup-full` ядро останавливает serve через `host_lifecycle.yaml` → `stop_commands`
+- Модели setup-full — `runtime_requirements.yaml` версии 2 и совместимый hook `ollama_models.yaml`; одинаковые объявления объединяются, противоречащие завершаются ошибкой. Общий установщик бинарника — `core/deployment/packages/installers/ollama.py`, прежний `deployment/install_ollama.py` остаётся адаптером. Loader в `deployment/ollama_models_loader.py`, pull — `ergoms ollama_framework:pull-setup-models` (фоновый и foreground serve пишут в `logs/ollama-serve.log` через `log_env` / `ERGO_LOG_FILE_OLLAMA`, не `stderr=PIPE`); в конце `setup-full` ядро останавливает serve через `host_lifecycle.yaml` → `stop_commands`
 - После перезапуска сверяй владельца слушающего сокета и ответ `/api/tags` по адресу службы. Другие экземпляры не останавливай.
 - Foreground `start-ollama` на Windows — Job Object `KILL_ON_JOB_CLOSE` + `CREATE_BREAKAWAY_FROM_JOB` (иначе в терминале Cursor serve переживает закрытие вкладки); фоновый `start_ollama_background` по-прежнему переживает выход родителя
 - Embed: сначала `/api/embed`, при 404/501 — fallback на legacy `/api/embeddings` (`prompt`); alias семейства (`embeddinggemma` → `:latest`) логировать один раз на клиент, не на каждый вызов
 - Chat с `format`: обычный клиент ставит `think=low`. В отдельном `chat_local` явное `think=false` сохраняется для короткого структурированного ответа. Если сервер отвечает, что модель не принимает thinking, тот же запрос уходит ещё раз без `think`. У gpt-oss bool `think` игнорируется; длинное рассуждение съедает `num_predict`, и вместо JSON приходит проза
-- `pull-setup-models` качает только библиотеку Ollama. Снимок `org/name` в `OLLAMA_EMBEDDINGS_MODEL` (сейчас `deepvk/USER-bge-m3`) не подменяется на `embeddinggemma` и не идёт в `ollama pull`: `embed` считает его через sentence-transformers. Веса — `huggingface_models.yaml` и `ergoms pull-huggingface-models`. `default: embeddinggemma` в yaml — только если переменная пуста
+- Провайдер Ollama готовит только модели из библиотеки Ollama при установке или обновлении. Снимок `org/name` в `OLLAMA_EMBEDDINGS_MODEL` (сейчас `deepvk/USER-bge-m3`) не подменяется на `embeddinggemma` и не идёт в `ollama pull`: `embed` считает его через sentence-transformers. Веса — `huggingface_models.yaml` и `ergoms pull-huggingface-models`. `default: embeddinggemma` в yaml — только если переменная пуста
 - Serve слушает `127.0.0.1` (`OLLAMA_HOST` в `build_ollama_env`); LAN — только явным `OLLAMA_HOST=0.0.0.0:11434`
 - `OLLAMA_NO_CLOUD=1` остаётся. Файл `id_ed25519` в `virtual_env/cache/ollama/home/.ollama/` при старте не удалять: `ollama pull` открывает его, даже когда облако выключено
 - Документация модуля — синхронизировать с кодом (корневой `module-docs.mdc`)
@@ -39,11 +39,11 @@
 
 Индекс моделей: `model_providers.yaml` → `deployment/model_provider.py`; чтение
 проверяет локальные manifests/blobs без сервера. Setup ставит только required;
-необязательные — явно (`--include-optional`). Подробнее — README.
+необязательные выбираются в `ERGO_OPTIONAL_MODELS`. Подробнее — README.
 
 ```bash
-ergoms ollama_framework:install-ollama
-ergoms ollama_framework:pull-setup-models
+ergoms runtime-check
+ergoms runtime-models
 ergoms ollama_framework:start-ollama
 ergoms ollama_framework:ollama-status
 ergoms help module ollama_framework
